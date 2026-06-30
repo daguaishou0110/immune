@@ -1,0 +1,86 @@
+# YOLO训练配置文件
+
+# 数据集配置
+data:
+  train: "data/train"
+  val: "data/val"
+  test: "data/test"
+  source_dir: "dataset/data"
+  source_labels_dir: "dataset/labels_yolo"
+  # 类别数量
+  nc: 1
+  # 类别名称
+  names:
+    0: 'lesion'
+
+# 模型配置
+model:
+  # 模型版本: yolov8n/s/m/l/x 或 yolov11n/s/m/l/x
+  # 升级到medium版本以提升小目标检测能力
+  version: 'yolov8n'
+  # 图像尺寸：提升到1280以保留更多小目标细节
+  img_size: 640
+  # 预训练权重路径（null表示使用默认预训练权重）
+  weights: null
+
+# 训练配置
+training:
+  # 训练轮数：增加训练轮数以提升性能
+  epochs: 100
+  # 批次大小（根据GPU内存调整，如果内存不足可减小）
+  batch_size: 8
+  # 数据加载线程数
+  workers: 4
+  # 训练设备: 'cuda' 或 'cpu'
+  device: 'cuda'
+  
+  # 学习率配置：降低学习率以更精细训练
+  lr0: 0.005         # 初始学习率（降低以提升稳定性）
+  lrf: 0.01          # 最终学习率（相对于lr0）
+  momentum: 0.937     # 动量
+  weight_decay: 0.0005  # 权重衰减
+  
+  # 预热配置：增加预热轮数
+  warmup_epochs: 5.0  # 增加预热轮数
+  warmup_momentum: 0.8
+  warmup_bias_lr: 0.1
+  
+  # 数据增强配置
+  # HSV颜色空间增强
+  hsv_h: 0.015       # 色调增强
+  hsv_s: 0.7         # 饱和度增强
+  hsv_v: 0.4         # 明度增强
+  
+  # 几何变换
+  degrees: 0.0        # 旋转角度（度）
+  translate: 0.1      # 平移比例
+  scale: 0.9         # 缩放范围 [1-scale, 1+scale]（缩小图像，让小目标相对变大）
+  flipud: 0.0        # 上下翻转概率
+  fliplr: 0.5        # 左右翻转概率
+  
+  # 高级增强
+  mosaic: 1.0        # Mosaic增强概率
+  mixup: 0.0         # Mixup增强概率
+  copy_paste: 0.3    # Copy-paste增强概率（对小目标检测有帮助，启用以增加小目标样本）
+
+# 验证/测试配置
+validation:
+  # 置信度阈值：降低以检测更多小目标
+  conf_threshold: 0.1
+  # IoU阈值（用于NMS）：降低以对小目标更宽容
+  iou_threshold: 0.1
+  # 每张图像最大检测数量
+  max_det: 300
+
+# 创新点配置
+innovations:
+  # 是否使用层次化病灶注意力（特征级别）
+  use_hierarchical_attention: true
+  # 是否使用频域感知融合
+  use_frequency_fusion: true
+
+# 路径配置
+paths:
+  # 训练输出目录
+  output_dir: "runs"
+

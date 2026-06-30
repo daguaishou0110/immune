@@ -1,0 +1,18 @@
+{
+  "timestamp": "2025-11-13 09:02:24",
+  "test_set_path": "data\\test\\images",
+  "test_set_size": 38,
+  "metrics": {
+    "mAP50": 0.33858177949923635,
+    "mAP50-95": 0.16833227246116375,
+    "precision": 0.47862811470134714,
+    "recall": 0.27696963139698777,
+    "f1": null
+  },
+  "config": {
+    "conf_threshold": 0.1,
+    "iou_threshold": 0.1,
+    "max_det": 300,
+    "img_size": 640
+  }
+}

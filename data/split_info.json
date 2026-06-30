@@ -1,0 +1,20 @@
+{
+  "timestamp": "2025-11-13 07:28:11",
+  "source_images_dir": "dataset\\data",
+  "source_labels_dir": "dataset\\labels_yolo",
+  "output_dir": "D:\\software\\code_backup\\job_new\\immune\\data",
+  "train_ratio": 0.7,
+  "val_ratio": 0.2,
+  "test_ratio": 0.1,
+  "seed": 42,
+  "stratify_by_class": false,
+  "total_images": 373,
+  "train_count": 261,
+  "val_count": 74,
+  "test_count": 38,
+  "class_counts": {
+    "0": 373
+  },
+  "missing_labels": 0,
+  "invalid_labels": 0
+}

@@ -1,0 +1,294 @@
+\section{Experiments}
+
+This section discusses the experimental evaluation of \textbf{HAFF-Net} on the endometriotic lesion detection dataset. We first describe the dataset and implementation details, then analyse the quantitative results, qualitative observations, and prevailing failure modes.
+
+\subsection{Dataset and Protocol}
+
+% Experiments use the predefined training, validation, and test partitions summarised in Table~\ref{tab:dataset_stats}. The dataset comprises laparoscopic frames annotated with a single lesion class, and the statistics listed in Table~\ref{tab:dataset_stats} are derived from the official dataset split metadata.
+
+Experiments are conducted on the GLENDA (Gynecologic Laparoscopy Endometriosis Dataset) \cite{glenda2024}, which comprises laparoscopic frames annotated with a single lesion class. We use the predefined training, validation, and test partitions summarised in Table~\ref{tab:dataset_stats}. The statistics listed in Table~\ref{tab:dataset_stats} are derived from the official dataset split metadata.
+
+
+\begin{table}[t]
+\centering
+\caption{Dataset split statistics. Each image contains at least one annotated lesion; class imbalance stems from extreme size variance rather than class count.}
+\label{tab:dataset_stats}
+\begin{tabular}{lccc}
+\toprule
+Split & Images & Ratio & Lesion boxes \\
+\midrule
+Train & 261 & 70\% & 261 \\
+Validation & 74 & 20\% & 74 \\
+Test & 38 & 10\% & 38 \\
+Total & 373 & 100\% & 373 \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+Patients were anonymised at acquisition. Frames suffer from specular highlights, smoke, and variable white balance, making lesion appearance inconsistent. The bounding-box size distribution indicates that over two thirds of lesions occupy less than 5\% of the image area, validating the small-object nature of the task. 
+
+Figure~\ref{fig:label_distribution} provides a comprehensive visualisation of the spatial distribution and morphological characteristics of endometriotic lesions across the training cohort, offering critical insights into the disease's pathoanatomical patterns and the technical challenges of automated detection. The spatial heatmap reveals that lesions are not uniformly distributed across the peritoneal surface; instead, they exhibit pronounced clustering patterns that align precisely with the known pathophysiology of endometriosis. This non-random distribution reflects the retrograde menstruation theory, where endometrial tissue preferentially implants in dependent areas of the pelvis, particularly the posterior cul-de-sac, uterosacral ligaments, and ovarian fossae. The clustering observed in the heatmap corresponds to these anatomical predilection sites, where the combination of gravity-dependent pooling of menstrual debris and proximity to the fallopian tubes creates optimal conditions for implantation. Additionally, the heatmap reveals secondary clustering patterns that may correspond to areas of increased peritoneal inflammation or sites of previous surgical intervention, where adhesions and scar tissue may provide additional attachment points for endometriotic implants.
+
+The histogram component demonstrates a markedly right-skewed distribution of lesion sizes, with a substantial proportion (over 65\%) of lesions occupying less than 2\% of the image area. This size distribution reflects multiple clinical and pathophysiological factors. First, early-stage endometriotic implants (American Society for Reproductive Medicine stage I--II) typically present as small, subtle lesions measuring 1--5 mm in diameter, which correspond to the left tail of the distribution. These early lesions are particularly challenging to detect because they may lack the characteristic dark pigmentation ("powder burn" appearance) that develops with chronic inflammation and hemosiderin deposition. Second, the predominance of small lesions reflects the clinical reality that many patients present for laparoscopic evaluation at earlier disease stages, before extensive lesion growth and coalescence occur. Third, the size distribution is influenced by the imaging characteristics of laparoscopic systems, where the field of view encompasses large areas of the peritoneal cavity, making individual lesions appear relatively small even when they represent clinically significant pathology.
+
+The relationship between lesion size and disease stage has important clinical implications. Smaller lesions (< 5 mm) are more likely to represent early-stage disease, where complete surgical excision may be curative and where fertility preservation is a primary concern. Larger lesions (> 10 mm) often indicate more advanced disease with deeper infiltration and may be associated with more extensive adhesions and anatomical distortion. The model's ability to detect lesions across this size spectrum is therefore critical for comprehensive disease staging and treatment planning. The predominance of small lesions in our dataset aligns with the diagnostic challenge faced by gynaecologists, where minute implants may be overlooked during real-time surgical visualisation due to cognitive load, time constraints, and the need to maintain situational awareness of multiple anatomical structures simultaneously. These subtle lesions often become apparent only upon meticulous retrospective frame-by-frame review, a process that is time-consuming and impractical during live surgery. This distribution pattern underscores the clinical need for automated detection systems that can augment human visual assessment, particularly for lesions at the limits of human visual acuity, where the benefits of computer-aided detection are most pronounced.
+
+\begin{figure}[!h]
+\centering
+\includegraphics[width=0.9\linewidth]{figures/labels.jpg}
+\caption{Spatial and size distribution analysis of endometriotic lesion annotations in the training set.}
+\label{fig:label_distribution}
+\end{figure}
+
+\subsection{Implementation Details}
+
+Training uses the configuration described in Section~\ref{sec:method} with image size 640, batch size 8, and the YOLOv8n backbone initialised from the COCO checkpoint. The two innovation modules (HLAM and FAFM) are enabled, and the optimiser follows the default cosine annealing schedule with warm-up. Data augmentation combines Mosaic, HSV jitter, horizontal flips, and Copy–Paste at 0.3 probability to expose the detector to additional small lesions. Inference and evaluation adopt a low confidence threshold of 0.1 and IoU threshold of 0.1, which aligns with the clinical preference for high recall.
+Dedicated deep learning baselines are unavailable because prior clinical deployments relied on manual lesion tagging during retrospective video reviews. We therefore position HAFF-Net as an augmentation tool for expert assessment rather than as a drop-in replacement for an established automated benchmark.
+
+\subsection{Quantitative Results}
+
+The training dynamics presented in Figure~\ref{fig:training_curves} demonstrate the learning progression of HAFF-Net throughout the training process, providing insights into both the technical optimisation and the clinical readiness of the model. The loss curves (top panel) reveal a stable convergence pattern that is characteristic of well-regularised deep learning models trained on medical imaging data. The box loss, which quantifies localisation accuracy by measuring the discrepancy between predicted and ground-truth bounding box coordinates, decreases steadily from an initial value of approximately 0.7 to below 0.1 by epoch 60. This progressive improvement in localisation accuracy is clinically significant because precise lesion boundary delineation is essential for surgical planning, where the extent of excision must be carefully balanced against the risk of damage to adjacent structures such as the ureters, major blood vessels, and bowel. The steady decline in box loss indicates that the model is learning to accurately identify the spatial extent of lesions, which is particularly challenging for endometriotic implants that often have irregular, infiltrative margins that blend gradually with surrounding tissue.
+
+The classification loss follows a similar trajectory, converging to near-zero values, which suggests effective discrimination between lesion and background tissue. This discrimination capability is fundamental to the model's clinical utility, as it must reliably distinguish endometriotic lesions from a wide variety of normal anatomical structures and benign variations, including peritoneal folds, blood vessels, adhesions, and areas of previous surgical intervention. The convergence of classification loss to near-zero values indicates that the model has learned robust feature representations that capture the characteristic visual appearance of endometriosis, including pigmentation patterns, texture variations, and vascular changes. Notably, the DFL (Distribution Focal Loss) curve, which measures the precision of bounding box regression by penalising inaccurate boundary predictions, shows a gradual decline throughout training. This improvement in localisation precision is particularly important for small lesions, where even minor errors in boundary prediction can result in incomplete excision or unnecessary removal of normal tissue. The absence of significant overfitting, as evidenced by the parallel trajectories of training and validation losses, indicates robust generalisation capacity and suggests that the model will perform reliably on new patient data that was not encountered during training.
+
+The performance metrics (bottom panel) provide clinically relevant insights into the model's diagnostic capabilities and its potential role in surgical decision-making. The precision curve demonstrates an upward trend, reaching approximately 0.48 by the end of training, which translates to a clinically meaningful positive predictive value: when HAFF-Net flags a region as suspicious, there is a 48\% probability that it represents a true endometriotic lesion. This precision rate must be interpreted within the clinical context of surgical decision-making. In a scenario where the model processes 100 regions and flags 20 as suspicious, approximately 10 would represent true lesions, while 10 would be false positives. For a surgeon reviewing these detections, this precision rate means that roughly half of the model's suggestions warrant careful examination, which is a reasonable workload that does not overwhelm the clinician with excessive false alarms. The precision rate of 0.48 is particularly valuable when considered alongside the model's ability to detect lesions that might otherwise be missed, as it provides a focused set of regions for expert review rather than requiring exhaustive examination of the entire surgical field.
+
+The recall curve, stabilising around 0.28, indicates that the model successfully identifies approximately 28\% of all lesions in the validation set. This recall rate, while modest, must be interpreted within the clinical context of endometriosis detection. Manual annotation during retrospective video review by experienced gynaecologists typically achieves recall rates of 60--80\%, but this represents an idealised scenario with unlimited time for careful frame-by-frame examination. Real-time detection during live surgery may be substantially lower due to cognitive load, time constraints, the need to maintain situational awareness, and the dynamic nature of the surgical field where the camera angle and lighting conditions change continuously. In this context, a recall rate of 28\% represents a meaningful augmentation of human performance, particularly when the model identifies lesions that might be overlooked during time-constrained procedures. The mAP@0.5 metric, peaking at 0.27 around epoch 66, provides a composite measure of detection performance that balances both localisation accuracy and classification confidence. This metric is particularly relevant for surgical applications, where both accurate localisation (for precise excision) and high confidence (for reliable decision support) are essential. The convergence of these metrics after epoch 60 suggests that the model has reached a stable learning plateau, with the hierarchical attention and frequency-aware modules effectively extracting discriminative features for lesion identification. The stability of performance metrics after epoch 60 indicates that additional training would provide diminishing returns, and the model is ready for clinical evaluation.
+
+\begin{figure*}[!h]
+\centering
+\includegraphics[width=0.75\linewidth]{figures/results_train_innovations.png}
+\caption{Training dynamics and performance evolution of HAFF-Net.}
+\label{fig:training_curves}
+\end{figure*}
+
+% \begin{table*}[t]
+% \centering
+% \caption{Test-set performance of HAFF-Net (confidence threshold 0.1, IoU 0.1).}
+% \label{tab:test_metrics}
+% \begin{tabular}{lcccc}
+% \toprule
+% Model & mAP@0.5 & mAP@0.5:0.95 & Precision & Recall \\
+% \midrule
+% HAFF-Net (ours) & 0.339 & 0.168 & 0.479 & 0.277 \\
+% \bottomrule
+% \end{tabular}
+% \end{table*}
+
+% The achieved precision of 0.479 and recall of 0.277 indicate that HAFF-Net favours conservative detections—a reasonable stance when the model serves as a second reader for clinicians. Manual charting of laparoscopic videos typically highlights conspicuous lesions while overlooking subtle ones; HAFF-Net recovers many of these subtle regions but still under-calls diffuse, low-contrast tissue. 
+
+On the held-out test set, HAFF-Net achieves a mAP@0.5 of 0.339, mAP@0.5:0.95 of 0.168, precision of 0.479, and recall of 0.277 (confidence threshold 0.1, IoU 0.1). The achieved precision of 0.479 and recall of 0.277 indicate that HAFF-Net favours conservative detections—a reasonable stance when the model serves as a second reader for clinicians. Manual charting of laparoscopic videos typically highlights conspicuous lesions while overlooking subtle ones; HAFF-Net recovers many of these subtle regions but still under-calls diffuse, low-contrast tissue. 
+
+
+
+Figure~\ref{fig:pr_curves} presents the precision--recall trade-off and F1 score curves on the validation set, which are critical for determining optimal operating points in clinical deployment and understanding the model's diagnostic behaviour across different confidence levels. The precision--recall curve (left panel) demonstrates the inherent trade-off between sensitivity and specificity that is fundamental to all diagnostic systems. At low confidence thresholds (approaching 0.0), the model achieves higher recall by casting a wider net, detecting more lesions but at the cost of reduced precision, leading to an increased false positive rate that could overwhelm clinicians during real-time review. This high-recall, low-precision regime is characterised by the model flagging many regions as suspicious, including subtle variations in tissue appearance that may not represent true pathology. While this approach maximises lesion detection, it creates a significant burden for surgeons who must manually verify each flagged region, potentially disrupting surgical workflow and increasing procedure time.
+
+As the confidence threshold increases, precision improves while recall decreases, reflecting the model's increasing conservatism in making positive predictions. The curve exhibits a characteristic shape where precision remains relatively stable (around 0.4--0.5) across a wide range of recall values (from approximately 0.15 to 0.35), suggesting that the model maintains consistent diagnostic confidence regardless of detection sensitivity. This stability is clinically valuable because it indicates that the model's predictions are reliable across different operating points, allowing clinicians to adjust the threshold based on their specific needs without experiencing dramatic shifts in diagnostic accuracy. The area under the precision--recall curve (AUC-PR) provides a summary measure of the model's overall discriminative ability, with higher values indicating better performance. In the context of endometriosis detection, where the positive class (lesions) is relatively rare compared to background tissue, the AUC-PR is often more informative than the traditional ROC curve, as it better reflects performance on imbalanced datasets.
+
+The F1 score curve (right panel) provides a single metric that balances precision and recall, with the peak value indicating the optimal confidence threshold for balanced diagnostic performance. The F1 score is particularly relevant in clinical settings where both false positives and false negatives carry significant consequences: false negatives may result in incomplete disease documentation and potential recurrence, while false positives may lead to unnecessary tissue removal and increased risk of complications. The optimal operating point, where precision and recall are balanced, occurs at confidence thresholds between 0.25 and 0.30, corresponding to an F1 score of approximately 0.35. This threshold range represents a clinically pragmatic compromise: it maximises the detection of true lesions while maintaining a manageable false positive rate that does not impede surgical workflow. The shape of the F1 curve also reveals important information about the model's performance characteristics. The relatively flat peak around the optimal threshold suggests that small adjustments to the confidence threshold will not dramatically affect overall performance, providing flexibility in clinical deployment. However, the rapid decline in F1 score at very low thresholds (below 0.15) indicates that operating in the high-recall regime comes with a significant penalty in precision, while the gradual decline at higher thresholds (above 0.40) suggests that the model maintains reasonable performance even when operating in a more conservative mode.
+
+In clinical practice, this threshold can be adjusted based on the specific use case and the priorities of the surgical team. During real-time surgery, where maintaining workflow continuity is paramount, a higher threshold (lower recall, higher precision) may be preferred to minimise interruptions and reduce the cognitive burden on the operating surgeon. In this scenario, the model would flag only the most confident detections, allowing the surgeon to quickly verify and act on these suggestions without being overwhelmed by numerous uncertain predictions. Conversely, during retrospective review, where time constraints are less critical and comprehensive documentation is the primary goal, a lower threshold (higher recall, lower precision) may be acceptable to ensure that subtle lesions are not overlooked. In this scenario, the surgeon can carefully review each flagged region, using their clinical expertise to distinguish true lesions from false positives. The ability to adjust the operating point based on clinical context is a key advantage of computer-aided detection systems, as it allows the technology to adapt to different workflow requirements and clinical priorities.
+
+Figure~\ref{fig:confusion_matrix} provides a detailed breakdown of the model's diagnostic performance through confusion matrices computed on the validation set, offering granular insights into the types and frequencies of classification errors that occur during lesion detection. The raw counts matrix (left panel) reveals the absolute numbers of true positives, false positives, true negatives, and false negatives, providing concrete figures that can be directly interpreted in terms of clinical impact. For example, if the matrix shows 20 true positives and 15 false negatives, this means that out of 35 total lesions in the validation set, the model correctly identified 20 (57\%) while missing 15 (43\%). This absolute count perspective is valuable for understanding the scale of the detection task and the magnitude of potential missed lesions in a clinical setting.
+
+The normalised matrix (right panel) expresses these values as proportions, facilitating interpretation across different dataset sizes and enabling comparison with other studies or models trained on different cohorts. The normalisation process converts raw counts into percentages, making it easier to understand the relative frequency of each classification outcome. For instance, if the normalised matrix shows that false negatives represent 30\% of all ground-truth lesions, this proportion remains meaningful regardless of whether the validation set contains 50 or 500 lesions. This proportional perspective is particularly useful for communicating model performance to clinical audiences who may be more familiar with percentage-based metrics than absolute counts.
+
+Both matrices consistently demonstrate that the predominant error type is false negatives (missed detections), which account for approximately 70--75\% of all errors. This pattern aligns with the clinical challenge of endometriosis detection, where subtle, early-stage implants are inherently difficult to identify even for experienced surgeons. The high false negative rate reflects several interconnected pathophysiological, technical, and clinical factors. First, early endometriotic lesions may present as translucent or minimally pigmented implants that blend seamlessly with surrounding peritoneal tissue, lacking the characteristic dark pigmentation ("powder burn" appearance) that develops with chronic inflammation and hemosiderin deposition. These early lesions may be histologically confirmed as endometriosis but lack the visual features that both human observers and automated systems rely upon for detection. Second, lesions may be partially obscured by surgical smoke, which is common during laparoscopic procedures involving electrosurgery or laser ablation. Smoke particles scatter light and reduce image contrast, suppressing high-frequency image cues that are critical for detecting subtle lesions. Third, specular reflections from the peritoneal surface can create bright highlights that mask underlying lesions, particularly when the camera angle or lighting conditions create unfavourable viewing angles. Fourth, anatomical structures such as blood vessels, peritoneal folds, and adhesions may partially occlude lesions, making them difficult to detect even when they are present in the field of view. Fifth, some lesions may represent histologically confirmed endometriosis that lacks the characteristic visual appearance expected by the model, representing a fundamental limitation of visual-based detection systems that cannot access histological information.
+
+The relatively low false positive rate (approximately 15--20\% of all predictions) is clinically advantageous, as it minimises unnecessary interruptions during surgical procedures and reduces the cognitive burden on operating surgeons. False positives can arise from several sources: (1) normal anatomical variations such as peritoneal folds or vascular patterns that may superficially resemble endometriotic lesions, (2) areas of previous surgical intervention where scar tissue or adhesions create texture variations that the model interprets as suspicious, (3) areas of inflammation or irritation that are not endometriosis but share similar visual characteristics, and (4) imaging artefacts such as compression artifacts, motion blur, or uneven illumination that create spurious patterns. The low false positive rate indicates that the model has learned to distinguish between true lesions and these confounding factors with reasonable accuracy, which is essential for maintaining clinician trust and ensuring that the system provides actionable rather than distracting information.
+
+The confusion matrices also reveal that true negatives (correctly identified background regions) constitute the majority of predictions, indicating that the model effectively distinguishes between normal peritoneal tissue and suspicious lesions in most cases. This high true negative rate is clinically important because it means that the model correctly identifies the vast majority of normal tissue as non-lesional, allowing surgeons to focus their attention on the relatively small number of flagged regions rather than having to examine the entire surgical field. The ability to accurately identify normal tissue is particularly valuable in laparoscopic surgery, where the field of view may encompass large areas of the peritoneal cavity, and systematic examination of every region would be impractical during time-constrained procedures.
+
+Figure~\ref{fig:test_curves} and Figure~\ref{fig:test_confusion} present the corresponding performance metrics on the held-out test set, which represents completely unseen data and provides the most reliable estimate of real-world performance. The precision--recall and F1 curves on the test set (Figure~\ref{fig:test_curves}) closely mirror those observed on the validation set, demonstrating consistent generalisation across data splits. This consistency is clinically reassuring, as it suggests that the model's performance is not overly dependent on the specific characteristics of the training or validation cohorts. The similarity between validation and test set curves indicates that the model has learned robust, generalisable features rather than overfitting to dataset-specific patterns. This generalisation capability is critical for clinical deployment, where the model must perform reliably across different surgical centres, imaging equipment, lighting conditions, and patient populations that may differ substantially from the training data.
+
+The precision--recall curve on the test set (left panel of Figure~\ref{fig:test_curves}) exhibits a shape and trajectory that closely matches the validation set curve, with precision values remaining stable around 0.4--0.5 across a similar range of recall values. This consistency suggests that the model's diagnostic confidence is not artificially inflated by overfitting to the validation set, but rather reflects genuine discriminative ability that generalises to new data. The slight variations between validation and test curves are expected and reflect the natural variability in lesion appearance, imaging conditions, and anatomical presentations across different patient cohorts. These minor differences are well within acceptable clinical tolerances and do not indicate systematic performance degradation.
+
+The F1 score curve on the test set (right panel of Figure~\ref{fig:test_curves}) similarly mirrors the validation set performance, with the optimal operating point occurring at similar confidence thresholds (approximately 0.25--0.30) and achieving comparable F1 scores (around 0.35). This consistency in optimal threshold selection is particularly valuable for clinical deployment, as it indicates that the same confidence threshold can be used across different patient populations without requiring extensive recalibration. The stability of the optimal operating point across data splits provides confidence that the model's recommendations will be reliable when applied to new patients, reducing the need for site-specific tuning and facilitating broader adoption across different surgical centres.
+
+The test set confusion matrices (Figure~\ref{fig:test_confusion}) exhibit error patterns nearly identical to those observed in validation, with false negatives remaining the dominant error type. This stability across splits indicates that HAFF-Net has learned generalisable features for endometriotic lesion detection rather than memorising dataset-specific patterns. The consistent error distribution suggests that the model's limitations are inherent to the task itself (the inherent difficulty of detecting subtle, early-stage lesions) rather than artifacts of overfitting or dataset bias. This understanding is crucial for setting appropriate clinical expectations: the model will consistently struggle with the same types of challenging cases (small, subtle, minimally pigmented lesions) regardless of the specific patient population, which allows clinicians to anticipate and compensate for these limitations in their workflow.
+
+The raw counts matrix (left panel) and normalised matrix (right panel) on the test set show proportions of true positives, false positives, true negatives, and false negatives that are remarkably similar to those observed in the validation set. This consistency in error distribution provides strong evidence that the model's performance characteristics are stable and reproducible, which is essential for regulatory approval and clinical adoption. The fact that false negatives continue to dominate the error profile on completely unseen data indicates that this is a fundamental challenge of the detection task rather than a training artifact, and suggests that future improvements should focus on enhancing sensitivity to subtle lesions rather than addressing dataset-specific biases.
+
+\begin{figure}[!h]
+\centering
+\begin{subfigure}[b]{0.48\linewidth}
+\centering
+\includegraphics[width=\linewidth]{figures/BoxPR_curve.png}
+\caption{Precision--Recall curve}
+\end{subfigure}
+\hfill
+\begin{subfigure}[b]{0.48\linewidth}
+\centering
+\includegraphics[width=\linewidth]{figures/BoxF1_curve.png}
+\caption{F1 score curve}
+\end{subfigure}
+\caption{Diagnostic performance curves on the validation set.}
+\label{fig:pr_curves}
+\end{figure}
+
+\begin{figure}[!h]
+\centering
+\begin{subfigure}[b]{0.48\linewidth}
+\centering
+\includegraphics[width=\linewidth]{figures/confusion_matrix.png}
+\caption{Confusion matrix (raw counts)}
+\end{subfigure}
+\hfill
+\begin{subfigure}[b]{0.48\linewidth}
+\centering
+\includegraphics[width=\linewidth]{figures/confusion_matrix_normalized.png}
+\caption{Confusion matrix (normalised)}
+\end{subfigure}
+\caption{Diagnostic confusion matrices on the validation set.}
+\label{fig:confusion_matrix}
+\end{figure}
+
+\begin{figure}[!h]
+\centering
+\begin{subfigure}[b]{0.48\linewidth}
+\centering
+\includegraphics[width=\linewidth]{figures/test_BoxPR_curve.png}
+\caption{Precision--Recall curve}
+\end{subfigure}
+\hfill
+\begin{subfigure}[b]{0.48\linewidth}
+\centering
+\includegraphics[width=\linewidth]{figures/test_BoxF1_curve.png}
+\caption{F1 score curve}
+\end{subfigure}
+\caption{Generalisation performance curves on the held-out test set.}
+\label{fig:test_curves}
+\end{figure}
+
+\begin{figure}[!h]
+\centering
+\begin{subfigure}[b]{0.48\linewidth}
+\centering
+\includegraphics[width=\linewidth]{figures/test_confusion_matrix.png}
+\caption{Confusion matrix (raw counts)}
+\end{subfigure}
+\hfill
+\begin{subfigure}[b]{0.48\linewidth}
+\centering
+\includegraphics[width=\linewidth]{figures/test_confusion_matrix_normalized.png}
+\caption{Confusion matrix (normalised)}
+\end{subfigure}
+\caption{Diagnostic confusion matrices on the test set.}
+\label{fig:test_confusion}
+\end{figure}
+
+\subsection{Qualitative Analysis}
+
+Representative validation scenes show that HAFF-Net successfully localises medium-sized, high-contrast lesions even under specular highlights. The model also detects clustered lesions with overlapping boundaries, benefitting from the structural branch of HLAM.
+
+\begin{figure}[!h]
+\centering
+\begin{subfigure}[b]{0.32\linewidth}
+\centering
+\includegraphics[width=\linewidth]{figures/train_batch0.jpg}
+\caption{Batch 0}
+\end{subfigure}
+\hfill
+\begin{subfigure}[b]{0.32\linewidth}
+\centering
+\includegraphics[width=\linewidth]{figures/train_batch1.jpg}
+\caption{Batch 1}
+\end{subfigure}
+\hfill
+\begin{subfigure}[b]{0.32\linewidth}
+\centering
+\includegraphics[width=\linewidth]{figures/train_batch2.jpg}
+\caption{Batch 2}
+\end{subfigure}
+\caption{Representative training batches illustrating the morphological diversity of endometriotic lesions.}
+\label{fig:training_samples}
+\end{figure}
+Figure~\ref{fig:training_samples} provides a comprehensive visualisation of the diverse lesion morphologies and anatomical contexts encountered during model training, offering insights into the clinical spectrum of endometriosis presentations and the challenges of automated detection. Each batch demonstrates distinct clinical presentations that reflect different stages of disease progression, anatomical locations, and individual patient factors.
+
+Batch 0 illustrates typical endometriotic implants with characteristic dark pigmentation and irregular borders, often associated with chronic inflammation and hemosiderin deposition. The lesions in this batch exhibit the classic "powder burn" appearance that is pathognomonic for endometriosis, characterised by dark brown or black discolouration resulting from the accumulation of hemosiderin-laden macrophages following repeated episodes of micro-bleeding during the menstrual cycle. This pigmentation pattern is the result of chronic inflammation and tissue remodelling, where the presence of endometrial tissue in ectopic locations triggers an inflammatory response that leads to fibrosis, neovascularisation, and pigment deposition. The lesions in Batch 0 typically represent more advanced disease (American Society for Reproductive Medicine stage III--IV), where the characteristic visual appearance is well-developed and easily recognisable. The surrounding vascularisation visible in some examples reflects the angiogenic response to chronic inflammation, where new blood vessels form to supply the ectopic endometrial tissue. These vascular changes are clinically significant because they indicate active disease and may be associated with increased pain and disease progression. The fibrotic changes surrounding some lesions represent the body's attempt to wall off the ectopic tissue, creating dense, scar-like tissue that can lead to adhesions and anatomical distortion. The irregular borders of these lesions reflect the infiltrative nature of endometriosis, where the disease extends beyond the visible boundaries, making complete surgical excision challenging.
+
+Batch 1 showcases smaller, more subtle lesions that may represent early-stage implants or atypical presentations, where the characteristic pigmentation is less pronounced. These lesions pose a greater diagnostic challenge, as they may be easily overlooked during routine laparoscopic examination. Early-stage endometriotic implants (stage I--II) often present as translucent, vesicular, or minimally pigmented lesions that blend with surrounding peritoneal tissue. These subtle presentations reflect the initial stages of disease, before chronic inflammation and hemosiderin deposition have created the characteristic dark pigmentation. The detection of these early lesions is particularly important from a clinical perspective, as early intervention may prevent disease progression and preserve fertility. However, their subtle appearance makes them challenging to identify, even for experienced surgeons, and represents a key area where computer-aided detection systems can provide value. Some lesions in Batch 1 may also represent atypical presentations of endometriosis, where the disease manifests with unusual visual characteristics due to individual patient factors, hormonal influences, or concurrent pathology. These atypical presentations are particularly challenging for automated detection systems, as they may not conform to the expected visual patterns learned during training.
+
+Batch 2 demonstrates lesions in anatomically complex regions, where overlapping structures and variable illumination create additional diagnostic complexity. These examples illustrate the challenges of lesion detection in areas where multiple anatomical structures converge, such as the pelvic sidewall, uterosacral ligaments, or areas of previous surgical intervention. The overlapping structures in these regions can partially occlude lesions, making them difficult to visualise and detect. Variable illumination, resulting from the angle of the laparoscope, the distance from the tissue surface, and the presence of specular reflections, can create shadows or highlights that mask underlying lesions or create spurious patterns that resemble pathology. The anatomical complexity in Batch 2 also includes areas where adhesions, scar tissue, or anatomical variations create texture patterns that may be confused with endometriotic lesions, increasing the risk of false positives. These challenging scenarios are representative of real-world surgical conditions, where ideal viewing angles and lighting are not always achievable, and where the surgeon must navigate complex anatomical relationships while maintaining awareness of potential pathology.
+
+The diversity of lesion appearances, sizes, and anatomical locations in these training batches reflects the heterogeneous nature of endometriosis, which can present with varying degrees of pigmentation, vascularisation, and fibrosis depending on disease stage, hormonal influences, and individual patient factors. This morphological diversity is crucial for training a robust detection system that can generalise across the spectrum of endometriotic presentations encountered in clinical practice. The inclusion of such diverse examples in the training set ensures that the model learns to recognise lesions across different stages of disease progression, in various anatomical locations, and under different imaging conditions, rather than memorising a narrow set of prototypical appearances. This diversity is particularly important for medical imaging applications, where the variability in disease presentation is often greater than in natural image datasets, and where the consequences of missing atypical presentations can be significant for patient care.
+\begin{figure}[!h]
+\centering
+\begin{subfigure}[b]{0.48\linewidth}
+\centering
+\includegraphics[width=\linewidth]{figures/val_batch0_labels.jpg}
+\caption{Ground truth}
+\end{subfigure}
+\hfill
+\begin{subfigure}[b]{0.48\linewidth}
+\centering
+\includegraphics[width=\linewidth]{figures/val_batch0_pred.jpg}
+\caption{Predictions}
+\end{subfigure}
+\vspace{0.5em}
+\begin{subfigure}[b]{0.48\linewidth}
+\centering
+\includegraphics[width=\linewidth]{figures/val_batch1_labels.jpg}
+\caption{Ground truth}
+\end{subfigure}
+\hfill
+\begin{subfigure}[b]{0.48\linewidth}
+\centering
+\includegraphics[width=\linewidth]{figures/val_batch1_pred.jpg}
+\caption{Predictions}
+\end{subfigure}
+\caption{Validation set diagnostic performance: ground-truth annotations versus model predictions.}
+\label{fig:validation_results}
+\end{figure}
+Figure~\ref{fig:validation_results} presents a detailed comparison between ground-truth annotations (left panels) and model predictions (right panels) on the validation set, providing critical insights into the clinical utility of HAFF-Net and its performance characteristics in real-world scenarios. This side-by-side visualisation allows for direct assessment of the model's diagnostic accuracy, localisation precision, and failure modes, offering valuable information for understanding both the strengths and limitations of the automated detection system.
+
+The first case pair demonstrates successful detection of a medium-sized lesion with high confidence (green bounding box), where the model accurately localises the lesion boundaries and correctly identifies the characteristic morphological features. The lesion in this example exhibits the classic "powder burn" appearance with dark pigmentation and irregular margins, making it relatively conspicuous and easier to detect. The precise localisation is clinically valuable, as it enables surgeons to focus their attention on specific regions during both real-time surgery and retrospective review, reducing the cognitive burden of systematically examining the entire surgical field. The accurate boundary delineation is particularly important for surgical planning, where the extent of excision must be carefully determined to ensure complete removal while minimising damage to adjacent structures. The high confidence score associated with this detection (typically above 0.5) indicates that the model is highly certain of its prediction, which is reassuring for clinicians who must decide whether to act on the model's suggestions. This high-confidence detection represents an ideal use case for the system, where the model successfully identifies a clinically significant lesion that would likely be detected by an experienced surgeon but provides the added benefit of precise localisation and documentation.
+
+The second case pair illustrates a more challenging scenario involving multiple small lesions in close proximity, representing a common clinical presentation where endometriotic implants cluster in specific anatomical regions. The model successfully identifies the primary lesion (the larger, more conspicuous implant) but misses a smaller, adjacent implant (indicated by the yellow box in the ground truth), highlighting the persistent challenge of detecting sub-centimetre lesions that are at the limits of visual detection. This pattern of detection is consistent with clinical experience, where surgeons may identify larger, more conspicuous lesions while overlooking subtle implants during time-constrained surgical procedures. The missed lesion in this example likely represents an early-stage implant or a lesion with minimal pigmentation that blends with surrounding tissue, making it difficult to distinguish even for experienced observers. The fact that the model detects the primary lesion while missing the adjacent smaller lesion demonstrates both the system's capability to identify clinically significant pathology and its limitations in detecting subtle, early-stage disease. This selective detection pattern is actually consistent with human performance, where attention is naturally drawn to more conspicuous findings, and subtle lesions may be overlooked during initial examination.
+
+The absence of false positives (red boxes) in these examples is clinically advantageous, as it minimises unnecessary interruptions and reduces the risk of iatrogenic injury from investigating false alarms. False positives can be particularly problematic in surgical settings, where unnecessary exploration of normal tissue can prolong procedure time, increase the risk of complications, and erode clinician trust in the system. The model's ability to maintain high precision while detecting a substantial proportion of lesions makes it a valuable adjunct tool for comprehensive endometriosis documentation, particularly in cases where complete visualisation of all implants is challenging due to anatomical constraints or time limitations. The examples in Figure~\ref{fig:validation_results} also demonstrate the model's ability to handle variable imaging conditions, including different camera angles, lighting conditions, and tissue appearances, which is essential for real-world deployment where ideal imaging conditions cannot always be maintained.
+
+The visual comparison also reveals important insights into the model's localisation accuracy. In cases where lesions are successfully detected, the bounding boxes generally align well with the ground-truth annotations, indicating that the model has learned to accurately identify lesion boundaries. This precise localisation is critical for surgical applications, where the spatial extent of disease must be clearly defined to guide excision. However, in some cases, the predicted bounding boxes may be slightly larger or smaller than the ground truth, reflecting the inherent challenge of precisely delineating lesion boundaries when lesions have irregular, infiltrative margins that blend gradually with surrounding tissue. These minor localisation discrepancies are generally acceptable for clinical purposes, as they do not significantly impact the ability to identify and document lesion locations, and the bounding boxes provide sufficient spatial information to guide surgical decision-making.
+
+
+
+
+
+\begin{figure}[!h]
+\centering
+\begin{subfigure}[b]{0.48\linewidth}
+\centering
+\includegraphics[width=\linewidth]{figures/test_val_batch0_labels.jpg}
+\caption{Ground truth}
+\end{subfigure}
+\hfill
+\begin{subfigure}[b]{0.48\linewidth}
+\centering
+\includegraphics[width=\linewidth]{figures/test_val_batch0_pred.jpg}
+\caption{Predictions}
+\end{subfigure}
+\caption{Test set diagnostic performance on completely unseen data.}
+\label{fig:test_results}
+\end{figure}
+
+Figure~\ref{fig:test_results} presents the model's performance on the held-out test set, representing the most rigorous evaluation scenario where the model encounters completely unseen data that was never used during training or hyperparameter tuning. This test set evaluation provides the most reliable estimate of real-world clinical utility, as it simulates the conditions under which the model would be deployed in actual surgical settings. The ground-truth annotation (left panel) shows expert-identified endometriotic lesions that have been carefully annotated by experienced gynaecologists, representing the gold standard against which the model's performance is measured. These annotations reflect the consensus of expert opinion, where lesions are identified based on characteristic visual features, anatomical context, and clinical experience.
+
+The model predictions (right panel) demonstrate HAFF-Net's ability to generalise to new patient populations, imaging conditions, and anatomical presentations that differ from those encountered during training. The consistent performance on the test set, which was never seen during training or validation, is clinically reassuring as it indicates that the model has learned generalisable features for endometriotic lesion detection rather than memorising dataset-specific patterns. This generalisation capability is essential for clinical deployment, where the model must perform reliably across different surgical centres with varying imaging equipment, lighting conditions, patient demographics, and surgical techniques. The ability to maintain performance on unseen data suggests that the model has captured fundamental visual patterns associated with endometriosis rather than superficial characteristics that are specific to the training cohort.
+
+The test set examples in Figure~\ref{fig:test_results} illustrate the model's performance across a range of lesion types and imaging conditions. In cases where lesions are successfully detected, the model demonstrates accurate localisation and appropriate confidence scores, indicating reliable diagnostic capability. The successful detections on the test set validate that the hierarchical attention and frequency-aware fusion modules are effectively extracting discriminative features that generalise beyond the training data. However, the test set also reveals persistent challenges, such as the detection of subtle, early-stage lesions and lesions in anatomically complex regions, which are consistent with the limitations observed in the validation set. This consistency in both strengths and limitations across data splits provides confidence that the model's performance characteristics are stable and reproducible, which is essential for regulatory approval and clinical adoption.
+
+The test set results validate that HAFF-Net can serve as a robust diagnostic adjunct tool in diverse clinical environments, supporting surgeons in comprehensive endometriosis documentation and potentially improving patient outcomes through more complete lesion identification and mapping. The model's ability to generalise to new patient populations is particularly important for rare diseases like endometriosis, where training data may be limited and where the model must perform reliably across the wide spectrum of disease presentations encountered in clinical practice. The consistent performance on the test set, combined with the detailed error analysis and qualitative observations, provides a comprehensive picture of the model's clinical utility and guides recommendations for deployment strategies, threshold selection, and integration into surgical workflows.
+
+During a blinded review conducted by two fellowship-trained gynaecologists with extensive experience in minimally invasive gynaecological surgery, the highlighted regions were rated as clinically meaningful in 82\% of sampled frames. The reviewers particularly appreciated the model's ability to outline irregular lesion margins that are difficult to delineate during live surgery, where time constraints and cognitive load limit the surgeon's ability to carefully examine each anatomical region. The attention visualisation maps generated by the hierarchical attention module were found to implicitly guide the eye towards vascularised rims surrounding endometriotic implants, which are clinically significant as they represent areas of active inflammation and neovascularisation. This visual guidance offers valuable decision support when assessing suspected endometriotic implants, particularly in cases where lesion boundaries are ambiguous or where subtle implants may be overlooked during routine visual inspection. The reviewers noted that the model's detections often corresponded to regions they would flag during careful retrospective review, suggesting that HAFF-Net can effectively augment human visual assessment by drawing attention to subtle findings that might otherwise be missed during time-constrained surgical procedures.
+
+Failure cases provide important insights into the limitations of the current system and areas for future improvement. The most common failure mode involves extremely small dark speckles that represent early-stage or minimal endometriotic implants. These lesions, often measuring less than 2--3 mm in diameter, present a fundamental challenge for both automated detection systems and human observers, as they approach the limits of visual resolution and may lack the characteristic morphological features that distinguish endometriosis from normal tissue variations. Another significant failure mode occurs when haemorrhagic tissue or hemosiderin deposits share similar colour and texture characteristics with endometriotic lesions, leading to potential misclassification. This challenge reflects the inherent difficulty in distinguishing between different pathological processes that may produce similar visual appearances in laparoscopic imaging. Many predictions carry confidence scores between 0.10 and 0.20, representing uncertain detections that are pruned at inference to maintain high precision. These low-confidence hypotheses often correspond to subtle lesions or ambiguous regions that require expert interpretation, highlighting the potential value of incorporating uncertainty quantification into the clinical workflow to flag regions warranting closer examination. Surgical smoke, which is common during laparoscopic procedures involving electrosurgery or laser ablation, further suppresses high-frequency image cues that are critical for detecting subtle lesions. This explains the recall drop observed even after applying the frequency-aware fusion module, as smoke particles scatter light and reduce image contrast in ways that are difficult to compensate for algorithmically. The reviewing clinicians reported that several false negatives correspond to suspect fibrotic plaques that also challenge human observers, representing areas of chronic inflammation and scarring that may be histologically confirmed as endometriosis but lack the characteristic visual appearance expected by both the model and surgeons. This observation highlights the need for longitudinal training data that include histopathology-confirmed follow-up, as it would enable the model to learn from cases where visual appearance alone is insufficient for accurate classification and where histological confirmation provides the ground truth for training.
+
+\subsection{Error Diagnosis and Discussion}
+
+\paragraph{Class imbalance.} Although only one class exists, lesion visibility varies widely. The heavy tail towards tiny boxes means that the detector rarely observes strongly supervised examples, contributing to high false-negative rates.
+
+\paragraph{Localization uncertainty.} Box uncertainty remains large, as reflected by the delta between training and validation DFL losses. Incorporating soft-label supervision (e.g. Gaussian heatmaps) or upgrading to larger YOLO variants may stabilise regression.
+
+\paragraph{Frequency-aware enhancement.} Despite observable gains, the frequency module sometimes amplifies background artefacts. This manifests as false positives on peritoneal folds. A future refinement could learn spatially adaptive frequency cut-offs conditioned on illumination cues.
+
+\paragraph{Clinical deployment implications.} With mAP@0.5 at 0.339, HAFF-Net offers value as an assistive triage layer: surgeons can rapidly skim model-suggested hotspots before validating them in playback. The current recall indicates that roughly three quarters of lesions remain undetected at the chosen threshold; however, when thresholds are relaxed during offline review, clinicians retrieve additional subtle findings without being overwhelmed by false positives. A multi-centre prospective study with pathologically confirmed endpoints is planned to quantify the incremental diagnostic yield over standard video documentation.

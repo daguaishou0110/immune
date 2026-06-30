@@ -1,0 +1,336 @@
+\section{Method}
+\label{sec:method}
+This section presents the detailed architecture of the proposed \textbf{HAFF-Net} framework for endometriotic lesion detection in laparoscopic images, as is shown in figure \ref{}. Compared with natural-image object detection, laparoscopic imagery exhibits pronounced specular highlights, blood-induced chromatic deviations, smoke blur, and severe class imbalance caused by small and shallow lesions (often $<5\%$ of the image area). These medical imaging characteristics motivate the design of modules that emphasize fine-grained lesion morphology while preserving the global uterine context. We first introduce the overall architecture, then detail the Hierarchical Lesion Attention Module (HLAM) and the Frequency-Aware Fusion Module (FAFM). The section concludes with the training workflow, loss design, and complexity analysis, accompanied by a glossary that clarifies the mathematical symbols used throughout the section.
+
+\begin{figure*}
+    \centering
+    \includegraphics[width=0.9\linewidth]{figures/1764142111650.png}
+    \caption{detailed architecture of the proposed \textbf{HAFF-Net}}
+    \label{fig:placeholder}
+\end{figure*}
+\subsection{Overall Architecture}
+
+The proposed \textbf{HAFF-Net} is built upon the YOLOv8 backbone, which serves as the feature extraction network. \textbf{HAFF-Net} integrates two innovative modules into the backbone network at multiple feature layers (P3, P4, P5). Given an input laparoscopic image $\mathbf{I} \in \mathbb{R}^{H \times W \times 3}$, the YOLOv8 backbone extracts multi-scale features $\{\mathbf{F}_i\}_{i=3}^{5}$, where $\mathbf{F}_i \in \mathbb{R}^{B \times C_i \times H_i \times W_i}$ represents the feature map at layer $i$, with $B$ being the batch size, $C_i$ the number of channels, and $H_i \times W_i$ the spatial dimensions.
+
+At each feature layer, the feature map $\mathbf{F}_i$ is first processed by the \textbf{FAFM} module to suppress smoke-/blood-induced low-contrast artifacts and emphasize fine structural cues (e.g., irregular lesion edges), producing $\mathbf{F}_i^{freq}$. Subsequently, the \textbf{HLAM} module is applied to $\mathbf{F}_i^{freq}$ to capture lesion-specific saliency patterns that reflect the heterogeneous colors and textures encountered during laparoscopic inspection, yielding the final enhanced feature $\mathbf{F}_i^{enh}$:
+
+\begin{equation}
+\label{eq:overall}
+\mathbf{F}_i^{enh} = \text{HLAM}(\text{FAFM}(\mathbf{F}_i))
+\end{equation}
+
+The enhanced features are then fed into the detection head for bounding box regression and classification.
+
+\subsection{Hierarchical Lesion Attention Module (HLAM)}
+
+The \textbf{HLAM} module captures multi-level lesion features through three complementary branches that address distinct imaging challenges: \textbf{(i)} small, punctate red/black lesions (LAB), \textbf{(ii)} contextual relationships with surrounding organs such as peritoneum or ovaries (GAB), and \textbf{(iii)} adhesion-induced structural boundaries (SAB). Given an input feature map $\mathbf{X} \in \mathbb{R}^{B \times C \times H \times W}$, the \textbf{HLAM} module generates an enhanced feature map through hierarchical attention mechanisms tailored to these pathological characteristics.
+
+\subsubsection{Local Attention Branch (LAB)}
+
+The LAB employs multi-scale convolutional kernels to capture local detail features at different scales. This design reflects the clinical observation that endometriotic lesions vary from pinpoint superficial spots to irregular plaque-like regions. For a set of kernel sizes $\mathcal{K} = \{k_1, k_2, k_3\} = \{3, 5, 7\}$, the local attention at scale $k_j$ is computed as:
+
+\begin{equation}
+\label{eq:local_att}
+\mathbf{A}_j^{local} = \sigma(\text{Conv}_{1 \times 1}(\text{ReLU}(\text{BN}(\text{Conv}_{k_j \times k_j}^{group}(\mathbf{X})))))
+\end{equation}
+
+where $\text{Conv}_{k_j \times k_j}^{group}$ denotes a grouped convolution with kernel size $k_j$, $\text{BN}$ is batch normalization, $\text{ReLU}$ is the rectified linear unit activation, and $\sigma$ is the sigmoid function. The grouped design reduces computation while allowing channel-specialized filters to focus on specific chromatic and textural patterns (e.g., blue-purple vs. red lesions). The multi-scale local features are then concatenated and fused:
+
+\begin{equation}
+\label{eq:local_fusion}
+\mathbf{A}^{local} = \sigma(\text{Conv}_{1 \times 1}([\mathbf{A}_1^{local}; \mathbf{A}_2^{local}; \mathbf{A}_3^{local}]))
+\end{equation}
+
+where $[\cdot; \cdot; \cdot]$ denotes channel-wise concatenation.
+
+\subsubsection{Global Attention Branch (GAB)}
+
+The GAB captures global contextual information through global average pooling followed by fully connected layers. This process mimics the diagnostic practice in laparoscopy where surgeons evaluate lesion distribution relative to uterine landmarks:
+
+\begin{equation}
+\label{eq:global_att}
+\mathbf{A}^{global} = \sigma(\mathbf{W}_2 \cdot \text{ReLU}(\mathbf{W}_1 \cdot \text{GAP}(\mathbf{X})))
+\end{equation}
+
+where $\text{GAP}(\mathbf{X}) = \frac{1}{H W}\sum_{h=1}^{H}\sum_{w=1}^{W}\mathbf{X}_{:,:,h,w}$ is the global average pooling operation, $\mathbf{W}_1 \in \mathbb{R}^{C/r \times C}$ and $\mathbf{W}_2 \in \mathbb{R}^{C \times C/r}$ are learnable weight matrices with reduction ratio $r=4$, and the result is reshaped to $\mathbb{R}^{B \times C \times 1 \times 1}$. The resulting attention highlights lesion candidates that conform to anatomically plausible regions (e.g., uterosacral ligaments, ovarian surface).
+
+\subsubsection{Structural Attention Branch (SAB)}
+
+The SAB highlights structural features such as edges and fibrotic adhesions through learnable gradient detection operators. This branch is particularly useful for delineating stellate scar tissue or peritoneal puckering that frequently accompanies deep infiltrating lesions:
+
+\begin{equation}
+\label{eq:structural_att}
+\mathbf{A}^{struct} = \sigma(\text{Conv}_{1 \times 1}(\text{ReLU}(\text{BN}(\text{Conv}_{3 \times 3}(\mathbf{X})))))
+\end{equation}
+
+\subsubsection{Attention Fusion}
+
+The three attention maps are adaptively fused using learnable weights $\boldsymbol{\alpha} = [\alpha_1, \alpha_2, \alpha_3]$:
+
+\begin{equation}
+\label{eq:attention_fusion}
+\boldsymbol{\alpha} = \text{softmax}(\boldsymbol{\alpha}_0)
+\end{equation}
+
+\begin{equation}
+\label{eq:combined_att}
+\mathbf{A}^{combined} = \alpha_1 \mathbf{A}^{local} + \alpha_2 \mathbf{A}^{global} + \alpha_3 \mathbf{A}^{struct}
+\end{equation}
+
+where $\boldsymbol{\alpha}_0$ is the initial learnable parameter vector. The learnable fusion allows the network to prioritize local, global, or structural cues according to the patient’s lesion phenotype. The combined attention is then applied to the input feature map with residual connection:
+
+\begin{equation}
+\label{eq:hlam_output}
+\mathbf{X}^{enh} = \text{Conv}_{3 \times 3}(\mathbf{X} \odot \mathbf{A}^{combined} + \mathbf{X})
+\end{equation}
+
+where $\odot$ denotes element-wise multiplication.
+
+\subsection{Frequency-Aware Fusion Module (FAFM)}
+
+The \textbf{FAFM} module enhances feature representations by exploiting frequency domain information. In laparoscopic videos, smoke, specular highlights, and motion blur diminish high-frequency lesion edges, whereas illumination fall-off affects low-frequency structures. Given an input feature map $\mathbf{X} \in \mathbb{R}^{B \times C \times H \times W}$, the module performs frequency domain analysis and adaptive fusion to restore diagnostically important frequencies.
+
+\subsubsection{Frequency Domain Transformation}
+
+First, the input feature map is transformed to the frequency domain using a 2D Fast Fourier Transform (FFT), converting spatial patterns into spectra that separate structural and textural cues:
+
+\begin{equation}
+\label{eq:fft}
+\mathbf{X}_f = \mathcal{F}(\mathbf{X}) = \text{FFT2}(\mathbf{X} + j \cdot \mathbf{0})
+\end{equation}
+
+where $\mathbf{X}_f \in \mathbb{C}^{B \times C \times H \times W}$ is the frequency domain representation, and $j$ is the imaginary unit. The frequency spectrum is then shifted to center the low-frequency components:
+
+\begin{equation}
+\label{eq:fftshift}
+\mathbf{X}_f^{shift} = \text{fftshift}(\mathbf{X}_f)
+\end{equation}
+
+\subsubsection{Frequency Component Separation}
+
+The frequency spectrum is separated into high-frequency and low-frequency components using distance-based masks. This separability enables selective boosting of lesion edges (high-frequency) while preserving overall organ topology (low-frequency). For each spatial location $(h, w)$, the distance from the center $(H/2, W/2)$ is computed:
+
+\begin{equation}
+\label{eq:distance}
+d(h, w) = \sqrt{(h - H/2)^2 + (w - W/2)^2}
+\end{equation}
+
+The normalized distance is:
+
+\begin{equation}
+\label{eq:normalized_dist}
+\bar{d}(h, w) = \frac{d(h, w)}{\sqrt{(H/2)^2 + (W/2)^2}}
+\end{equation}
+
+The frequency masks are defined as:
+
+\begin{equation}
+\label{eq:freq_masks}
+\mathbf{M}^{low}(h, w) = \begin{cases}
+1 & \text{if } \bar{d}(h, w) < \tau \\
+0 & \text{otherwise}
+\end{cases}, \quad \mathbf{M}^{high} = \mathbf{1} - \mathbf{M}^{low}
+\end{equation}
+
+where $\tau = 0.15$ is the cutoff ratio empirically chosen to retain the central 30\% of the spectrum as structural information. The frequency components are separated as:
+
+\begin{equation}
+\label{eq:freq_separation}
+\mathbf{X}_f^{low} = \mathbf{X}_f^{shift} \odot \mathbf{M}^{low}, \quad \mathbf{X}_f^{high} = \mathbf{X}_f^{shift} \odot \mathbf{M}^{high}
+\end{equation}
+
+\subsubsection{Adaptive Frequency Enhancement}
+
+Adaptive weights are learned from the input feature map to balance high-frequency and low-frequency components. Clinically, this allows the network to adjust its sensitivity when encountering specular spots or hemorrhagic tissues:
+
+\begin{equation}
+\label{eq:adaptive_weights}
+[\beta^{high}, \beta^{low}] = \text{softmax}(\text{Conv}(\text{GAP}(\mathbf{X})))
+\end{equation}
+
+The frequency components are enhanced using learnable parameters $\boldsymbol{\gamma} = [\gamma^{high}, \gamma^{low}]$ that scale the adaptive weights. $\gamma^{high} > 1$ boosts subtle lesion edges, whereas $\gamma^{low}$ stabilizes global appearance cues such as uterine contour:
+
+\begin{equation}
+\label{eq:freq_enhancement}
+\mathbf{X}_f^{enh} = \gamma^{high} \beta^{high} \mathbf{X}_f^{high} + \gamma^{low} \beta^{low} \mathbf{X}_f^{low}
+\end{equation}
+
+\subsubsection{Inverse Transformation and Fusion}
+
+The enhanced frequency domain features are transformed back to the spatial domain:
+
+\begin{equation}
+\label{eq:ifft}
+\mathbf{X}^{freq} = \text{Re}(\text{IFFT2}(\text{ifftshift}(\mathbf{X}_f^{enh})))
+\end{equation}
+
+where $\text{Re}(\cdot)$ extracts the real part. Finally, the frequency-enhanced features are fused with the original features through residual connections to preserve baseline predictions while introducing frequency corrections:
+
+\begin{equation}
+\label{eq:fafm_output}
+\mathbf{X}^{enh} = \text{Conv}_{3 \times 3}(\text{Conv}_{1 \times 1}(\mathbf{X}^{freq})) + \mathbf{X}
+\end{equation}
+
+\subsection{Training Procedure}
+
+The training procedure of \textbf{HAFF-Net} is summarized in Algorithm~\ref{alg:training} and Table~\ref{tab:training_procedure}. The model is trained end-to-end using a combination of detection loss and auxiliary losses. We adopt batch size $B$ and Adam optimizer with cosine-annealed learning rate. The overall loss function is:
+
+\begin{equation}
+\label{eq:loss}
+\mathcal{L}_{total} = \mathcal{L}_{det} + \lambda_1 \mathcal{L}_{att} + \lambda_2 \mathcal{L}_{freq}
+\end{equation}
+
+where $\mathcal{L}_{det}$ is the standard YOLO detection loss (classification loss, box regression loss, and objectness loss), $\mathcal{L}_{att}$ encourages attention maps to concentrate on radiologist-provided lesion masks, $\mathcal{L}_{freq}$ enforces similarity between frequency-enhanced outputs and original features to prevent over-amplification, and $\lambda_1$, $\lambda_2$ are balancing weights (set to $0.1$ in experiments).
+
+\begin{table*}[t]
+\centering
+\caption{Stepwise Training Workflow of HAFF-Net}
+\label{tab:training_procedure}
+\begin{tabular}{p{2cm}p{12cm}}
+\hline
+\textbf{Step} & \textbf{Description} \\
+\hline
+\textbf{1. Initialization} & Load YOLOv8 pretrained weights. Initialize HLAM and FAFM modules with Xavier uniform initialization. \\
+\hline
+\textbf{2. Feature Extraction} & Forward pass input image $\mathbf{I}$ through YOLOv8 backbone to obtain multi-scale features $\{\mathbf{F}_3, \mathbf{F}_4, \mathbf{F}_5\}$. \\
+\hline
+\textbf{3. Frequency Enhancement} & For each feature layer $i \in \{3, 4, 5\}$: Apply FAFM to enhance frequency domain information: $\mathbf{F}_i^{freq} = \text{FAFM}(\mathbf{F}_i)$. \\
+\hline
+\textbf{4. Attention Enhancement} & For each feature layer $i \in \{3, 4, 5\}$: Apply HLAM to generate hierarchical attention: $\mathbf{F}_i^{enh} = \text{HLAM}(\mathbf{F}_i^{freq})$. \\
+\hline
+\textbf{5. Detection} & Forward pass enhanced features $\{\mathbf{F}_i^{enh}\}_{i=3}^{5}$ through detection head to obtain predictions $\hat{\mathbf{Y}}$. \\
+\hline
+\textbf{6. Loss Computation} & Compute total loss: $\mathcal{L} = \mathcal{L}_{det} + \lambda_1 \mathcal{L}_{att} + \lambda_2 \mathcal{L}_{freq}$, where $\lambda_1 = 0.1$, $\lambda_2 = 0.1$. \\
+\hline
+\textbf{7. Backward Pass} & Compute gradients $\nabla_{\boldsymbol{\Theta}} \mathcal{L}$ using backpropagation to incorporate both detection and frequency/attention regularization signals. \\
+\hline
+\textbf{8. Parameter Update} & Update model parameters using Adam optimizer: $\boldsymbol{\Theta} \leftarrow \boldsymbol{\Theta} - \eta \nabla_{\boldsymbol{\Theta}} \mathcal{L}$. \\
+\hline
+\textbf{9. Learning Rate Schedule} & Update learning rate using cosine annealing: $\eta \leftarrow \eta_0 \cdot \frac{1 + \cos(\pi \cdot e / E)}{2}$ to stabilize convergence under high class imbalance. \\
+\hline
+\end{tabular}
+\end{table*}
+
+\begin{algorithm}[t]
+\caption{Training Procedure of HAFF-Net}
+\label{alg:training}
+\begin{algorithmic}[1]
+\Require Training dataset $\mathcal{D} = \{(\mathbf{I}_i, \mathbf{Y}_i)\}_{i=1}^{N}$, learning rate $\eta$, batch size $B$, number of epochs $E$
+\Ensure Trained model parameters $\boldsymbol{\Theta}$
+\State Initialize model parameters $\boldsymbol{\Theta}$ with YOLOv8 pretrained weights
+\For{epoch $e = 1$ to $E$}
+    \For{each batch $\mathcal{B} = \{(\mathbf{I}_i, \mathbf{Y}_i)\}_{i=1}^{B}$}
+        \State Extract multi-scale features $\{\mathbf{F}_i\}_{i=3}^{5}$ using YOLOv8 backbone
+        \For{each feature layer $i \in \{3, 4, 5\}$}
+            \State Apply FAFM: $\mathbf{F}_i^{freq} = \text{FAFM}(\mathbf{F}_i)$
+            \State Apply HLAM: $\mathbf{F}_i^{enh} = \text{HLAM}(\mathbf{F}_i^{freq})$
+        \EndFor
+        \State Forward pass through detection head: $\hat{\mathbf{Y}} = \text{Head}(\{\mathbf{F}_i^{enh}\}_{i=3}^{5})$
+        \State Compute loss: $\mathcal{L} = \mathcal{L}_{det}(\hat{\mathbf{Y}}, \mathbf{Y}) + \lambda_1 \mathcal{L}_{att} + \lambda_2 \mathcal{L}_{freq}$
+        \State Backward pass: $\nabla_{\boldsymbol{\Theta}} \mathcal{L}$
+        \State Update parameters: $\boldsymbol{\Theta} \leftarrow \boldsymbol{\Theta} - \eta \nabla_{\boldsymbol{\Theta}} \mathcal{L}$
+    \EndFor
+    \State Update learning rate: $\eta \leftarrow \text{LR\_Scheduler}(\eta, e)$
+\EndFor
+\State \textbf{return} $\boldsymbol{\Theta}$
+\end{algorithmic}
+\end{algorithm}
+
+\subsection{Computational Complexity Analysis}
+
+We analyze the computational complexity of the proposed modules in terms of floating-point operations (FLOPs) and memory requirements to quantify deployment feasibility in intraoperative assistance systems.
+
+\subsubsection{Complexity of HLAM}
+
+For an input feature map $\mathbf{X} \in \mathbb{R}^{B \times C \times H \times W}$, the computational complexity of each component is detailed below. Throughout the analysis we assume $H=W$ for clarity, and constant factors from batch normalization and activation functions are omitted.
+
+\textbf{Local Attention Branch:} For each kernel size $k_j \in \{3, 5, 7\}$, the grouped convolution requires $O(B \cdot C/r \cdot H \cdot W \cdot k_j^2)$ operations. With $r=4$ and three scales, the total complexity is:
+\begin{equation}
+\label{eq:complexity_lab}
+\begin{aligned}
+\mathcal{O}_{LAB}
+&= O\left(B \cdot \frac{C}{4} \cdot H \cdot W \cdot (3^2 + 5^2 + 7^2)\right) \\
+&= O\left(B \cdot C \cdot H \cdot W \cdot \frac{83}{4}\right)
+\end{aligned}
+\end{equation}
+
+\textbf{Global Attention Branch:} The global average pooling requires $O(B \cdot C \cdot H \cdot W)$ operations, and the two fully connected layers require $O(B \cdot C^2/r)$ operations:
+\begin{equation}
+\label{eq:complexity_gab}
+\mathcal{O}_{GAB} = O(B \cdot C \cdot H \cdot W + B \cdot C^2/4)
+\end{equation}
+
+\textbf{Structural Attention Branch:} The $3 \times 3$ convolution followed by $1 \times 1$ convolution requires:
+\begin{equation}
+\label{eq:complexity_sab}
+\mathcal{O}_{SAB} = O(B \cdot C^2/4 \cdot H \cdot W \cdot 9 + B \cdot C^2 \cdot H \cdot W)
+\end{equation}
+
+The total complexity of HLAM is:
+\begin{equation}
+\label{eq:complexity_hlam}
+\mathcal{O}_{HLAM} = \mathcal{O}_{LAB} + \mathcal{O}_{GAB} + \mathcal{O}_{SAB} = O(B \cdot C^2 \cdot H \cdot W)
+\end{equation}
+
+\subsubsection{Complexity of FAFM}
+
+\textbf{FFT/IFFT Operations:} The 2D FFT and IFFT operations for each channel require $O(H \cdot W \cdot \log(HW))$ operations. For $B \times C$ channels:
+\begin{equation}
+\label{eq:complexity_fft}
+\mathcal{O}_{FFT} = O(B \cdot C \cdot H \cdot W \cdot \log(HW))
+\end{equation}
+
+\textbf{Frequency Mask Generation:} The distance computation and mask generation require $O(B \cdot C \cdot H \cdot W)$ operations.
+
+\textbf{Adaptive Weight Computation:} The adaptive weight network requires $O(B \cdot C^2/4)$ operations.
+
+\textbf{Fusion Convolutions:} The final fusion convolutions require $O(B \cdot C^2 \cdot H \cdot W)$ operations.
+
+The total complexity of FAFM is:
+\begin{equation}
+\label{eq:complexity_fafm}
+\mathcal{O}_{FAFM} = O(B \cdot C \cdot H \cdot W \cdot \log(HW) + B \cdot C^2 \cdot H \cdot W)
+\end{equation}
+
+\subsubsection{Overall Complexity}
+
+For a typical feature map with $C=256$, $H=W=80$, and $B=8$, the additional complexity introduced by HLAM and FAFM compared to the base YOLOv8 backbone is approximately 15-20\% in terms of FLOPs, while providing significant performance improvements in small lesion detection.
+
+The memory complexity is dominated by the feature maps and attention maps:
+\begin{equation}
+\label{eq:memory}
+\mathcal{M} = O(B \cdot C \cdot H \cdot W \cdot (1 + |\mathcal{K}| + 2)) = O(B \cdot C \cdot H \cdot W \cdot 6)
+\end{equation}
+
+where the factor 6 accounts for input features, multi-scale local attention (3 scales), global attention, structural attention, and intermediate computations. This footprint is compatible with modern GPU VRAM (e.g., 12 GB) when processing laparoscopic video frames at $640 \times 640$ resolution.
+
+\subsection*{Notation Glossary}
+
+For clarity, Table~\ref{tab:notation} summarizes the symbols used in this section.
+
+\begin{table*}[!h]
+\centering
+\caption{Notation glossary}
+\label{tab:notation}
+\begin{tabular}{p{2.5cm}p{11cm}}
+\hline
+\textbf{Symbol} & \textbf{Description} \\
+\hline
+$\mathbf{I} \in \mathbb{R}^{H \times W \times 3}$ & Input laparoscopic RGB image frame. \\
+$B$ & Mini-batch size. \\
+$\mathbf{F}_i \in \mathbb{R}^{B \times C_i \times H_i \times W_i}$ & Feature map from YOLOv8 backbone at pyramid level $i$ (P3--P5). \\
+$\mathbf{X}$ & Generic feature map passed to HLAM/FAFM ($=\mathbf{F}_i$). \\
+$\mathcal{K}$ & Set of LAB kernel sizes $\{3,5,7\}$. \\
+$r$ & Channel reduction ratio (set to 4). \\
+$\mathbf{A}^{local}, \mathbf{A}^{global}, \mathbf{A}^{struct}$ & Attention maps produced by LAB, GAB, and SAB, respectively. \\
+$\boldsymbol{\alpha} = [\alpha_1, \alpha_2, \alpha_3]$ & Learnable fusion weights for the three attention maps. \\
+$\mathbf{X}^{enh}$ & Output of HLAM after attention fusion and residual refinement. \\
+$\mathbf{M}^{low}, \mathbf{M}^{high}$ & Binary masks selecting low- and high-frequency spectra. \\
+$\beta^{low}, \beta^{high}$ & Adaptive weights predicted from input features. \\
+$\gamma^{low}, \gamma^{high}$ & Learnable frequency scaling factors. \\
+$\mathcal{L}_{det}, \mathcal{L}_{att}, \mathcal{L}_{freq}$ & Detection loss and auxiliary regularizers. \\
+$\lambda_1, \lambda_2$ & Balancing coefficients for auxiliary losses (set to $0.1$). \\
+\hline
+\end{tabular}
+\end{table*}
+

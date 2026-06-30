@@ -1,0 +1,39 @@
+\section{Related Work}
+
+\subsection{Medical Image Analysis and Computer-Aided Diagnosis}
+
+The field of medical image analysis and computer-aided diagnosis (CAD) has seen significant advancements aimed at improving disease detection, diagnosis, and treatment planning. Early efforts, such as those by \cite{kallergi1994computer}, focused on developing algorithms for mammographic microcalcification clusters, emphasizing automated detection, segmentation, and classification techniques utilizing wavelet filters and artificial neural networks. These foundational approaches laid the groundwork for more sophisticated methods in CAD systems.
+
+In the context of breast cancer detection, \cite{giger2004computer} provided a comprehensive review of CAD applications across various imaging modalities, including mammography, ultrasound, and MRI. The study highlighted how computer-generated outputs assist radiologists in detection and diagnosis, ultimately enhancing interpretation accuracy and patient care. This multi-modality approach underscores the importance of integrating diverse imaging techniques within CAD frameworks.
+
+Recent developments have incorporated advanced segmentation and shape analysis methods. \cite{suri2002advanced} discussed innovations such as the level set method and shape-from-shading models, which contribute to more precise segmentation of medical images. These techniques are crucial for delineating anatomical structures and pathological regions, facilitating accurate diagnosis.
+
+The challenge of limited labeled data in medical imaging has prompted the adoption of weak supervision strategies. \cite{kandemir2014weakly} evaluated multiple instance learning frameworks, demonstrating their effectiveness in CAD applications like Barrett's cancer diagnosis and diabetic retinopathy screening. These methods enable models to learn from weakly labeled datasets, improving robustness and applicability.
+
+Classification techniques have also evolved, with \cite{miranda2016image} reviewing state-of-the-art image classification methods for disease diagnosis. Their survey emphasizes the integration of biomedical records with imaging data, highlighting the importance of combining multiple data sources for comprehensive analysis.
+
+The advent of deep learning has revolutionized medical image analysis. \cite{shen2017deep} introduced fundamental deep learning techniques and their successful applications in registration, detection, segmentation, and disease prognosis. Similarly, \cite{gao2020review} provided an overview of convolutional neural networks (CNNs) in CAD, emphasizing their role in enhancing diagnostic efficiency over the past two decades. \cite{yu2020survey} further surveyed CNN applications, noting significant progress and improvements in accuracy and robustness.
+
+In particular, 3D deep learning approaches have gained prominence for their ability to handle volumetric data. \cite{niyas2023review} reviewed 3D convolutional neural networks for medical image segmentation, highlighting their potential in clinical decision-making and treatment planning. The integration of deep neural networks with transfer learning has also shown promising results in specific disease classification tasks. \cite{aljuaid2022transfer} demonstrated this by achieving high accuracy in breast cancer classification using deep neural networks such as ResNet, Inception-V3, and ShuffleNet, trained on publicly available datasets.
+
+Overall, the literature indicates a clear trajectory toward increasingly sophisticated, accurate, and automated CAD systems. The integration of deep learning techniques, multi-modality imaging, and innovative segmentation methods continues to push the boundaries of medical image analysis, promising improved diagnostic capabilities and patient outcomes.
+
+
+\subsection{Endometriosis Detection and Classification}
+
+The detection and classification of endometriosis encompass a range of diagnostic modalities, each with varying degrees of accuracy and clinical utility. Imaging techniques such as Magnetic Resonance Imaging (MRI) and ultrasonography have been extensively studied for their non-invasive capabilities. \cite{kim2017magnetic} demonstrated that MRI is effective in detecting rectal endometriosis, although it shows limitations in identifying submucosal or mucosal involvement compared to rectal endoscopic sonography (RES). This suggests that while MRI can be valuable for certain lesion localizations, its accuracy may be constrained in more superficial tissue layers.
+
+Ultrasound-based methods, particularly transvaginal sonography (TVS), have also been evaluated for their diagnostic performance. \cite{montanari2022prospective} conducted a prospective multicenter study involving 745 women, revealing that sonography can accurately detect ovarian and deep endometriosis when assessed using the \#Enzian classification. \cite{keckstein2022clinical} further emphasized the clinical relevance of TVS, highlighting its utility in pre-surgical staging and classification, which can inform surgical planning and risk assessment.
+
+In addition to imaging, surgical inspection remains the gold standard for endometriosis detection, with \cite{ghosh2021toolbox} advocating for a comprehensive 'toolbox approach' that integrates multiple diagnostic and classification systems. This approach aims to maximize diagnostic accuracy and facilitate better patient management, emphasizing the importance of histological confirmation during laparoscopy.
+
+Emerging diagnostic technologies are also being explored. \cite{pal2021impedimetric} introduced an impedimetric immunosensor utilizing electrochemical impedance spectroscopy (EIS) to detect A1BG, a potential biomarker for endometriosis. The implementation of machine learning-based classification models with this sensor indicates promising avenues for precise, minimally invasive diagnosis.
+
+Recent advances in computational methods have further enhanced diagnostic capabilities. \cite{butler2023self} investigated the application of self-supervised pre-training techniques on multi-modal imaging data, demonstrating their effectiveness in improving classification performance. These methods address challenges related to data scarcity and modality variability, thereby enhancing the generalizability of endometriosis detection models.
+
+Moreover, \cite{zhang2023knowledge} proposed a knowledge distillation framework to improve the detection of posterior deep endometriosis (POD) obliteration from MRI by leveraging unpaired TVUS data. This approach underscores the potential of combining different imaging modalities and machine learning strategies to overcome modality-specific limitations.
+
+Finally, innovative bioelectronic sensing approaches are being explored for systemic detection. \cite{sanchez2024insect} developed an insect brain-inspired bioelectronic sensor capable of differentiating endometriotic from endometrial models based on emitted volatile organic compounds (VOCs), achieving an accuracy of 89\%. This novel method highlights the potential for non-invasive, rapid detection systems that could complement existing diagnostic tools.
+
+In summary, the current landscape of endometriosis detection and classification is characterized by a combination of traditional imaging, surgical confirmation, and emerging bioelectronic and machine learning-based technologies. The integration of these modalities, along with advancements in computational techniques, holds promise for more accurate, non-invasive, and early diagnosis of endometriosis.
+

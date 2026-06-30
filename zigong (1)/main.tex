@@ -1,0 +1,84 @@
+\documentclass[lettersize,journal]{IEEEtran}
+\usepackage{amsmath,amsfonts}
+\usepackage{algorithmic}
+\usepackage{algorithm}
+\usepackage{array}
+\usepackage{textcomp}
+\usepackage{stfloats}
+\usepackage{url}
+\usepackage{verbatim}
+\usepackage{graphicx}
+\usepackage{cite}
+\usepackage{multirow}
+\usepackage{booktabs}
+\usepackage{xcolor}
+\usepackage{float}
+\usepackage{natbib} 
+% 数学环境与符号
+\usepackage{amsmath}    % equation, align, \text 等
+\usepackage{amssymb}    % 额外数学符号（含 \mathbb）
+\usepackage{amsfonts}   % \mathbb 字体
+\usepackage{mathtools}  % 补充 amsmath（如 \coloneqq 等）
+\usepackage{bm}         % 粗体数学符号（\bm{}）
+\usepackage{graphicx}
+\usepackage{subcaption}  % 使用 subcaption 包而不是 subfigure
+\usepackage{float}       % 用于 [!h] 位置控制
+% 算法环境（支持 \State）
+\usepackage{algpseudocode}  % algorithmicx 的伪代码（含 \State）
+
+
+% 可选：超链接与颜色（期刊允许时再开启）
+% \usepackage{hyperref}
+% \usepackage{xcolor}
+\usepackage[colorlinks=true, urlcolor=blue]{hyperref} % blue text, no rectangle
+
+
+
+\hyphenation{op-tical net-works semi-conduc-tor IEEE-Xplore}
+% updated with editorial comments 8/9/2021
+
+\begin{document}
+
+\title{HAFF-Net: Hierarchical Attention and Frequency Fusion Network for Endometriotic Lesion Detection in Laparoscopic Images}
+
+
+
+
+% The paper headers
+\markboth{Journal of \LaTeX\ Class Files,~Vol.~14, No.~8, August~2021}%
+{Shell \MakeLowercase{\textit{et al.}}: A Sample Article Using IEEEtran.cls for IEEE Journals}
+
+% \IEEEpubid{0000--0000/00\$00.00~\copyright~2021 IEEE}
+% Remember, if you use this you must call \IEEEpubidadjcol in the second
+% column for its text to clear the IEEEpubid mark.
+
+\maketitle
+
+% English abstract
+\begin{abstract}
+Endometriosis is a common gynecological disorder that requires accurate detection of ectopic lesions in laparoscopic images for effective diagnosis and treatment. However, existing deep learning-based detection methods face significant challenges in identifying endometriotic lesions, particularly small lesions that occupy less than 5\% of the image area, due to their diverse morphologies, blurred boundaries, and the loss of detail information in deep networks. To address these challenges, we propose \textbf{HAFF-Net} (Hierarchical Attention and Frequency Fusion Network), a novel deep learning framework for endometriotic lesion detection in laparoscopic images. The proposed method integrates two innovative modules into the YOLOv8 backbone: (1) the \textbf{Hierarchical Lesion Attention Module (HLAM)}, which simultaneously captures local detail features, global contextual information, and structural characteristics through three complementary branches (Local Attention Branch, Global Attention Branch, and Structural Attention Branch); and (2) the \textbf{Frequency-Aware Fusion Module (FAFM)}, which adaptively separates and enhances high-frequency and low-frequency components of feature maps through Fast Fourier Transform, effectively preserving critical detail information for small lesion detection while maintaining overall structural context. Extensive experiments on a real-world endometriotic lesion dataset demonstrate that \textbf{HAFF-Net} achieves superior performance compared to baseline methods, particularly in detecting small lesions and superficial lesions. Ablation studies validate the effectiveness of each proposed component, showing that both HLAM and FAFM contribute significantly to the overall performance improvement.
+\end{abstract}
+
+
+
+
+\begin{IEEEkeywords}
+Endometriotic lesion detection, Laparoscopic images, Deep learning, Hierarchical attention, Frequency domain fusion, Object detection, Medical image analysis, YOLO, Computer-aided diagnosis
+\end{IEEEkeywords}
+
+
+
+% \input{Fig_Tab_tex/fig-framework}
+\input{section/introduction}
+\input{section/RelatedWork}
+\input{section/framework}
+\input{section/experiments}
+\input{section/conclusion}
+
+\bibliographystyle{plain}  % 可以改为 ieee, apa, acm, unsrt, etc.
+\bibliography{name}  % 不带 .bib 后缀，表示 references.bib
+\vfill
+
+\end{document}
+
+
